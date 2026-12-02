@@ -21,6 +21,10 @@ unset _ORIGINAL_PATH
 bindkey '^[[A' history-substring-search-up
 bindkey '^[[B' history-substring-search-down
 
+bindkey -M viins '^U' backward-kill-line  # Ctrl+U into kill ring (was: vi-kill-line)
+bindkey -M viins '^Y' yank                # paste last kill (Ctrl+U)
+bindkey -M viins '^[y' yank-pop           # Alt+Y after Ctrl+Y: cycle older kills
+
 # vim-kitty-navigator: Unbind shell keys for seamless window navigation
 bindkey -r '^h'  # Remove Ctrl+h (was: vi-backward-delete-char)
 bindkey -r '^j'  # Remove Ctrl+j (was: accept-line)
