@@ -95,7 +95,9 @@ belong in this file instead; propose the move when a session settles one.
   <hash>:<branch>`. Pushing a hash sends every commit below it, so order
   the history with what ships first lowest. Re-read `git log --oneline
   @{u}..` right before giving a hash: a background pull can rebase it.
-  Use at least 8 characters
+  When every unpushed commit ships, hand plain `git push` instead.
+  Otherwise take the hash from `git rev-parse --short=10 <ref>`; never
+  lengthen a short hash by hand
 - Never force push or bypass hooks unless explicitly authorized. The
   commit-msg hook rejects `fixup!` messages: fold fixes in with a
   non-interactive rebase (`GIT_SEQUENCE_EDITOR`) and `--amend` instead
