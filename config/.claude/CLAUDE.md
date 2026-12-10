@@ -34,6 +34,10 @@ Guidance for Claude Code across all projects.
   stashes are not sources
 - Skills that call scripts pass parsed CLI flags, one call per sub-request;
   never hand the user's prose to a script
+- To list env vars, run `envs -n [filter]` (names only), or `envs [filter]`
+  when values are needed (secret values masked); never `env`, `printenv`
+  or `compgen -e`. If `envs` is not found, the shell snapshot predates it:
+  run `zsh -ic 'envs -n'`
 
 ## Agents
 
