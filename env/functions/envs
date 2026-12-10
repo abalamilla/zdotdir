@@ -1,0 +1,83 @@
+# List exported environment variables with sensitive values masked
+emulate -L zsh
+setopt local_options extended_glob
+
+local -a __envs_allowlist=(SSH_AUTH_SOCK XAUTHORITY KEYTIMEOUT TERM_SESSION_ID SECURITYSESSIONID)
+local __envs_mask='********'
+local __envs_max_len=200
+local __envs_name_re='token|secret|pass(word)?|passwd|key|credential|auth|private|session|cookie|api_?key|dsn|(^|_)pat(_|$)'
+local __envs_suffix_re='_(file|path|sock|dir)$'
+local __envs_path_re='^(/|~/|\./)'
+local __envs_token_re='(^|[^A-Za-z0-9])((ghp_|gho_|ghs_|github_pat_|glpat-|xoxb-|xoxp-|sk-)[A-Za-z0-9_-]|(AKIA|ASIA)[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)'
+local __envs_url_re='^([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@(.*)$'
+local __envs_filter __envs_name __envs_lname __envs_value
+local -a __envs_names __envs_out match mbegin mend
+local -i __envs_skip __envs_only_names=0
+
+trap 'unfunction __envs_usage 2>/dev/null' EXIT
+
+__envs_usage() {
+	cat <<HELP_USAGE
+	Usage: envs [-n] [filter]
+	 filter		case-insensitive substring of the variable name
+	 -n, --names	print only the variable names, no values
+	 -h, --help	show this help
+
+	Lists exported variables as NAME=value, sorted by name.
+	Sensitive values are masked with ${__envs_mask}.
+HELP_USAGE
+}
+
+__envs_filter=
+while (( $# )); do
+	case $1 in
+	-h | --help)
+		__envs_usage
+		return 0
+		;;
+	-n | --names)
+		__envs_only_names=1
+		;;
+	-*)
+		__envs_usage >&2
+		return 2
+		;;
+	*)
+		__envs_filter=${(L)1}
+		;;
+	esac
+	shift
+done
+
+__envs_names=(${(ok)parameters[(R)*export*]})
+
+for __envs_name in $__envs_names; do
+	__envs_lname=${(L)__envs_name}
+	[[ -n $__envs_filter && $__envs_lname != *${__envs_filter}* ]] && continue
+	if (( __envs_only_names )); then
+		__envs_out+=("$__envs_name")
+		continue
+	fi
+	__envs_value=${(P)__envs_name}
+
+	__envs_skip=0
+	(( ${__envs_allowlist[(Ie)$__envs_name]} )) && __envs_skip=1
+	[[ $__envs_lname =~ $__envs_suffix_re && $__envs_value =~ $__envs_path_re ]] && __envs_skip=1
+
+	if (( ! __envs_skip )) && [[ $__envs_lname =~ $__envs_name_re ]]; then
+		__envs_value=$__envs_mask
+	elif [[ $__envs_value =~ $__envs_token_re ]]; then
+		__envs_value=$__envs_mask
+	elif [[ $__envs_value =~ $__envs_url_re ]]; then
+		__envs_value="${match[1]}****@${match[2]}"
+	fi
+
+	__envs_value=${__envs_value//$'\n'/\\n}
+	(( ${#__envs_value} > __envs_max_len )) && __envs_value="${__envs_value[1,__envs_max_len]}…"
+	__envs_out+=("${__envs_name}=${__envs_value}")
+done
+
+(( ${#__envs_out} )) || return 1
+print -r -- "${(F)__envs_out}"
+
+# vim:ft=zsh
