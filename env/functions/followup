@@ -3,8 +3,9 @@
 #
 # Due dates are workdays: a weekend or a paused date (workday-apps) moves to the next workday.
 #
-#   followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> --cwd <dir>
+#   followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> [--cwd <dir>]
 #                [--handoff <path>] [--prompt <text>] [--session-id <id>]
+#                (--cwd defaults to $WORK_DIR, else the current directory)
 #   followup list [--all]
 #   followup due                 entries that need attention today; exit 1 when none
 #   followup start <id>          mark started and open a kitty tab running claude
@@ -19,7 +20,7 @@ local today=${FOLLOWUPS_TODAY:-$(date +%F)}
 local now=${FOLLOWUPS_NOW:-$(date +%Y-%m-%dT%H:%M:%S)}
 local jq=${commands[jq]:-/usr/bin/jq}
 local paused_file=${WORKDAY_APPS_STATE_DIR:-$HOME/.local/state/workday-apps}/paused-dates
-local usage="usage: followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> --cwd <dir> [--handoff <path>] [--prompt <text>] [--session-id <id>]
+local usage="usage: followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> [--cwd <dir>] [--handoff <path>] [--prompt <text>] [--session-id <id>]
        followup list [--all]
        followup due
        followup start <id>
@@ -136,12 +137,13 @@ _followup_add() {
       *) print -u2 "followup: unknown option: $1"; return 1 ;;
     esac
   done
-  [[ -n $due && -n $title && -n $cwd ]] || { print -u2 "followup: add needs --due, --title and --cwd"; return 1 }
+  [[ -n $due && -n $title ]] || { print -u2 "followup: add needs --due and --title"; return 1 }
   due=$(_followup_date "$due") || return 1
   if [[ -z $handoff && -z $prompt && -z $session_id ]]; then
     print -u2 "followup: add needs at least one of --handoff, --prompt, --session-id"
     return 1
   fi
+  [[ -n $cwd ]] || cwd=${WORK_DIR:-$PWD}
   cwd=${cwd/#\~/$HOME}
   cwd=${cwd:a}
   [[ -n $handoff ]] && prompt="Read $handoff and continue."

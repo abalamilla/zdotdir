@@ -59,6 +59,42 @@ JSON
   [[ $(field "$output" prompt) == null ]]
 }
 
+@test 'add without --cwd uses WORK_DIR' {
+  local d
+  d=$(mktemp -d)
+  WORK_DIR=$d run followup add --due 2026-12-01 --title t --prompt p
+  [[ $status == 0 ]]
+  [[ $(field "$output" cwd) == "$d" ]]
+  rm -rf "$d"
+}
+
+@test 'add without --cwd or WORK_DIR uses the current directory' {
+  local d
+  d=$(mktemp -d)
+  cd "$d"
+  unset WORK_DIR
+  run followup add --due 2026-12-01 --title t --prompt p
+  [[ $status == 0 ]]
+  [[ $(field "$output" cwd) == "$PWD" ]]
+  cd /
+  rm -rf "$d"
+}
+
+@test 'an explicit --cwd wins over WORK_DIR' {
+  local d
+  d=$(mktemp -d)
+  WORK_DIR=$d run followup add --due 2026-12-01 --title t --cwd /tmp --prompt p
+  [[ $status == 0 ]]
+  [[ $(field "$output" cwd) == /tmp ]]
+  rm -rf "$d"
+}
+
+@test 'add rejects missing required flags' {
+  run followup add --title t --prompt p
+  [[ $status == 1 ]]
+  [[ $output == *"add needs --due and --title"* ]]
+}
+
 @test 'add rejects a bad date' {
   run followup add --due 2026-02-30 --title t --cwd /tmp --prompt p
   [[ $status == 1 ]]
