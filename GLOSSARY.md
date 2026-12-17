@@ -27,3 +27,17 @@ _Avoid_: postpone, delay
 **Paused date**:
 A calendar day, such as a holiday or a PTO day, on which neither the open run nor the close run happens.
 _Avoid_: holiday mode, vacation, pause range
+
+## Follow-ups
+
+**Follow-up**:
+A check set for a later date, with a title, a working directory and a prompt or session to reopen. It is closed when marked done.
+_Avoid_: reminder, task
+
+**Due**:
+A follow-up is due once its date is today or past and it has not been started.
+_Avoid_: overdue (that is only a due follow-up whose date is already past)
+
+**Not closed**:
+A started follow-up that was not marked done within 24 hours. It is due again until closed.
+_Avoid_: stale, abandoned

@@ -153,4 +153,10 @@ hs.hotkey.bind(hyper, "c", function()
 	WorkdayApps.manual("close")
 end)
 
+-- ask when a dated follow-up is due and open its Claude session (followups.lua)
+Followups = require("followups").start()
+hs.hotkey.bind(hyper, "f", function()
+	Followups.check(true)
+end)
+
 -- END

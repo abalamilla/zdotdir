@@ -85,6 +85,14 @@
             "command": "~/.claude/scripts/kitty-claude-session.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/followups-due.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [
