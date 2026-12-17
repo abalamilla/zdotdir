@@ -126,12 +126,12 @@ JSON
   run followup list
   [[ $status == 0 ]]
   [[ ${#lines[@]} == 5 ]]
-  [[ ${lines[0]} == "eeeeee  2026-11-15  started  old start" ]]
-  [[ ${lines[4]} == "aaaaaa  2026-11-25  pending  future" ]]
+  [[ ${lines[0]} == "eeeeee  2026-11-15  --:--  started  old start" ]]
+  [[ ${lines[4]} == "aaaaaa  2026-11-25  --:--  pending  future" ]]
   [[ $output != *finished* ]]
   run followup list --all
   [[ ${#lines[@]} == 6 ]]
-  [[ ${lines[0]} == "dddddd  2026-11-10  done  finished" ]]
+  [[ ${lines[0]} == "dddddd  2026-11-10  --:--  done  finished" ]]
 }
 
 @test 'due lists overdue, today and not closed; skips future, done and fresh starts' {
@@ -139,9 +139,9 @@ JSON
   run followup due
   [[ $status == 0 ]]
   [[ ${#lines[@]} == 3 ]]
-  [[ ${lines[0]} == "eeeeee  2026-11-15  not closed  old start" ]]
-  [[ ${lines[1]} == "bbbbbb  2026-11-18  overdue  overdue one" ]]
-  [[ ${lines[2]} == "cccccc  2026-11-20  due  today one" ]]
+  [[ ${lines[0]} == "eeeeee  2026-11-15  --:--  not closed  old start" ]]
+  [[ ${lines[1]} == "bbbbbb  2026-11-18  --:--  overdue  overdue one" ]]
+  [[ ${lines[2]} == "cccccc  2026-11-20  --:--  due  today one" ]]
 }
 
 @test 'due exits 1 when nothing is due or there is no file' {
@@ -309,4 +309,106 @@ JSON
   run bash "$HOOK"
   [[ $status == 0 ]]
   [[ -z $output ]]
+}
+
+add_timed() {
+  jq --arg id "$1" --arg due "$2" --arg at "$3" '.followups += [{id: $id, due: $due, at: $at, title: ("timed " + $id), cwd: "/tmp", prompt: "pt", session_id: null, status: "pending", created_at: "x", started_at: null, done_at: null}]' "$FOLLOWUPS_FILE" >"$FOLLOWUPS_FILE.new"
+  mv "$FOLLOWUPS_FILE.new" "$FOLLOWUPS_FILE"
+}
+
+@test 'add stores --at, null when not given' {
+  run followup add --due 2026-12-01 --title t --cwd /tmp --prompt p --at 09:30
+  [[ $status == 0 ]]
+  [[ $(field "$output" at) == 09:30 ]]
+  run followup add --due 2026-12-01 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" at) == null ]]
+}
+
+@test 'add rejects a bad --at' {
+  for bad in 24:00 9:5 ab:cd 12:60 9:30; do
+    run followup add --due 2026-12-01 --title t --cwd /tmp --prompt p --at "$bad"
+    [[ $status == 1 ]]
+    [[ $output == *"not a time"* ]]
+  done
+  [[ ! -e $FOLLOWUPS_FILE ]]
+}
+
+@test 'a timed entry today is not due before its time and due from it' {
+  followup add --due 2026-11-20 --title t --cwd /tmp --prompt p --at 14:30
+  FOLLOWUPS_NOW=2026-11-20T14:29:59 run followup due
+  [[ $status == 1 ]]
+  FOLLOWUPS_NOW=2026-11-20T14:30:00 run followup due
+  [[ $status == 0 ]]
+  [[ $output == *"  2026-11-20  14:30  due  t" ]]
+  FOLLOWUPS_NOW=2026-11-20T18:00:00 run followup due
+  [[ $status == 0 ]]
+}
+
+@test 'an untimed entry today is due all day' {
+  followup add --due 2026-11-20 --title t --cwd /tmp --prompt p
+  FOLLOWUPS_NOW=2026-11-20T00:01:00 run followup due
+  [[ $status == 0 ]]
+  [[ $output == *"  2026-11-20  --:--  due  t" ]]
+}
+
+@test 'a past-date timed entry is due regardless of time' {
+  queue
+  add_timed tttttt 2026-11-18 23:59
+  FOLLOWUPS_NOW=2026-11-20T00:01:00 run followup due
+  [[ $output == *"tttttt  2026-11-18  23:59  overdue  timed tttttt"* ]]
+}
+
+@test 'a future timed entry is not due' {
+  queue
+  add_timed tttttt 2026-11-25 00:00
+  run followup due
+  [[ $output != *tttttt* ]]
+}
+
+@test 'list shows the time column' {
+  queue
+  add_timed tttttt 2026-11-26 08:15
+  run followup list
+  [[ ${lines[-1]} == "tttttt  2026-11-26  08:15  pending  timed tttttt" ]]
+}
+
+@test 'snooze keeps the time, --at replaces it, in either position' {
+  followup add --due 2026-11-20 --title t --cwd /tmp --prompt p --at 09:30
+  local id
+  id=$(jq -r '.followups[0].id' "$FOLLOWUPS_FILE")
+  run followup snooze "$id" 2026-11-24
+  [[ $status == 0 ]]
+  [[ $(field "$id" at) == 09:30 ]]
+  [[ $(field "$id" due) == 2026-11-24 ]]
+  run followup snooze "$id" 2026-11-25 --at 16:45
+  [[ $status == 0 ]]
+  [[ $(field "$id" at) == 16:45 ]]
+  run followup snooze "$id" --at 07:05 2026-11-26
+  [[ $status == 0 ]]
+  [[ $(field "$id" at) == 07:05 ]]
+  [[ $(field "$id" due) == 2026-11-26 ]]
+}
+
+@test 'snooze rejects a bad --at and leaves the entry alone' {
+  queue
+  run followup snooze bbbbbb 2026-11-24 --at 25:00
+  [[ $status == 1 ]]
+  [[ $(field bbbbbb due) == 2026-11-18 ]]
+}
+
+@test 'snooze without an at still leaves an untimed entry untimed' {
+  queue
+  run followup snooze bbbbbb 2026-11-24
+  [[ $(field bbbbbb at) == null ]]
+}
+
+@test 'hook shows the time and respects the rule' {
+  followup add --due 2026-11-20 --title early --cwd /tmp --prompt p --at 09:00
+  followup add --due 2026-11-20 --title late --cwd /tmp --prompt p --at 15:00
+  run bash "$HOOK"
+  [[ ${#lines[@]} == 2 ]]
+  [[ ${lines[1]} == "- 2026-11-20 09:00 early ["* ]]
+  [[ $output != *late* ]]
+  FOLLOWUPS_NOW=2026-11-20T15:00:00 run bash "$HOOK"
+  [[ $output == *"- 2026-11-20 15:00 late ["* ]]
 }

@@ -35,7 +35,7 @@ A check set for a later date, with a title, a working directory and a prompt or 
 _Avoid_: reminder, task
 
 **Due**:
-A follow-up is due once its date is today or past and it has not been started. Due dates are always workdays, excluding any **Paused date**.
+A follow-up is due once its date is today or past and it has not been started. Due dates are always workdays, excluding any **Paused date**. A follow-up with a time is due from that time on its date.
 _Avoid_: overdue (that is only a due follow-up whose date is already past)
 
 **Not closed**:

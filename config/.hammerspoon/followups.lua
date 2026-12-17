@@ -2,10 +2,15 @@
 -- Terms are defined in GLOSSARY.md.
 --
 -- The queue (~/.claude/followups.json) is written by the followup shell function
--- (env/functions/followup). A check runs 5 seconds after load, every 30 minutes, on wake and
--- on unlock, only on workdays (Monday to Friday, not a workday-apps paused date) between 08:00 and 20:00, and not while a dialog is open or a snooze is pending.
+-- (env/functions/followup). A check runs 5 seconds after load, every 5 minutes, on wake and
+-- on unlock, only on workdays (Monday to Friday, not a workday-apps paused date), and not while a
+-- dialog is open or a snooze is pending.
 --
--- Manual check: hyper+F (bound in init.lua) skips the workday, paused date and time window and the snooze.
+-- A follow-up with a time ("at") is shown once that time has passed on its date (or later), at any
+-- hour. One without a time is shown only between 08:00 and 20:00.
+--
+-- Manual check: hyper+F (bound in init.lua) shows every due follow-up, skipping the workday,
+-- paused date and time window and the snooze.
 
 local M = {}
 
@@ -17,7 +22,7 @@ local PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:/Ap
 
 local CHECK_FROM = "08:00"
 local CHECK_UNTIL = "20:00"
-local CHECK_EVERY = 30 * 60
+local CHECK_EVERY = 5 * 60
 local SNOOZE_MINUTES = 60
 local DIALOG_SECONDS = 300
 local NOT_CLOSED_HOURS = 24
@@ -56,17 +61,20 @@ local function log(line)
 	end
 end
 
--- Entries that need attention: pending and due, or started more than NOT_CLOSED_HOURS ago.
+-- Entries that need attention: pending and due (a date before today, or today with no time or a
+-- time that has passed), or started more than NOT_CLOSED_HOURS ago.
 local function dueEntries()
 	local data = hs.json.read(QUEUE)
 	if type(data) ~= "table" or type(data.followups) ~= "table" then
 		return {}
 	end
 	local today = os.date("%Y-%m-%d")
+	local hm = os.date("%H:%M")
 	local cutoff = os.date("%Y-%m-%dT%H:%M:%S", os.time() - NOT_CLOSED_HOURS * 3600)
 	local due = {}
 	for _, e in ipairs(data.followups) do
-		if e.status == "pending" and e.due and e.due <= today then
+		local hasAt = type(e.at) == "string" and e.at ~= ""
+		if e.status == "pending" and e.due and (e.due < today or (e.due == today and (not hasAt or e.at <= hm))) then
 			e.mark = e.due < today and "overdue" or nil
 			table.insert(due, e)
 		elseif e.status == "started" and e.started_at and e.started_at < cutoff then
@@ -112,7 +120,8 @@ local function ask(entries)
 	asking = true
 	local lines = {}
 	for _, e in ipairs(entries) do
-		table.insert(lines, "- " .. e.title .. " (due " .. e.due .. (e.mark and (", " .. e.mark) or "") .. ")")
+		local when = e.due .. ((type(e.at) == "string" and e.at ~= "") and (" " .. e.at) or "")
+		table.insert(lines, "- " .. e.title .. " (due " .. when .. (e.mark and (", " .. e.mark) or "") .. ")")
 	end
 	local script = string.format(
 		'display dialog "%s" with title "Follow-ups due" '
@@ -160,14 +169,25 @@ function M.check(manual)
 		if wday == 1 or wday == 7 or pausedToday() then
 			return
 		end
-		local now = minutesOf(os.date("%H:%M"))
-		if now < minutesOf(CHECK_FROM) or now >= minutesOf(CHECK_UNTIL) or asking or snoozed then
+		if asking or snoozed then
 			return
 		end
 	elseif asking then
 		return
 	end
 	local entries = dueEntries()
+	if not manual then
+		local now = minutesOf(os.date("%H:%M"))
+		if now < minutesOf(CHECK_FROM) or now >= minutesOf(CHECK_UNTIL) then
+			local timed = {}
+			for _, e in ipairs(entries) do
+				if type(e.at) == "string" and e.at ~= "" then
+					table.insert(timed, e)
+				end
+			end
+			entries = timed
+		end
+	end
 	if #entries == 0 then
 		if manual then
 			hs.alert.show("No follow-ups due", 3)

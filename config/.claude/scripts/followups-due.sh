@@ -8,12 +8,13 @@
     today=${FOLLOWUPS_TODAY:-$(date +%F)}
     now=${FOLLOWUPS_NOW:-$(date +%Y-%m-%dT%H:%M:%S)}
     cutoff=$(date -j -v-24H -f %Y-%m-%dT%H:%M:%S "$now" +%Y-%m-%dT%H:%M:%S) || cutoff=
-    [ -n "$cutoff" ] && lines=$(/usr/bin/jq -r --arg today "$today" --arg cutoff "$cutoff" '
+    [ -n "$cutoff" ] && lines=$(/usr/bin/jq -r --arg today "$today" --arg cutoff "$cutoff" --arg hm "$(printf %s "$now" | cut -c12-16)" '
       [.followups[]
-       | select((.status == "pending" and .due <= $today)
+       | select((.status == "pending"
+                 and (.due < $today or (.due == $today and ((.at // "") == "" or .at <= $hm))))
                 or (.status == "started" and (.started_at // "") < $cutoff))]
       | sort_by(.due)[]
-      | "- \(.due) \(.title) [\(.id), \(if .status == "started" then "not closed" else .status end)]"
+      | "- \(.due)\(if .at then " " + .at else "" end) \(.title) [\(.id), \(if .status == "started" then "not closed" else .status end)]"
         + (if .prompt then ": \(.prompt)" else "" end)' "$file") || lines=
   fi
   if [ -n "$lines" ]; then
