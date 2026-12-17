@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Run: mise x bats@1.11.1 -- bats test/env/functions/followup.bats
+bats_require_minimum_version 1.5.0
 
 setup() {
   FOLLOWUPS_FILE=$(mktemp -u)
@@ -7,12 +8,15 @@ setup() {
   export FOLLOWUPS_TODAY=2026-11-20
   export FOLLOWUPS_NOW=2026-11-20T10:00:00
   export FOLLOWUPS_TERMINAL=print
+  WORKDAY_APPS_STATE_DIR=$(mktemp -d)
+  export WORKDAY_APPS_STATE_DIR
   FUNCTIONS="$BATS_TEST_DIRNAME/../../../env/functions"
   HOOK="$BATS_TEST_DIRNAME/../../../config/.claude/scripts/followups-due.sh"
 }
 
 teardown() {
   rm -f "$FOLLOWUPS_FILE" "$FOLLOWUPS_FILE".*
+  rm -rf "$WORKDAY_APPS_STATE_DIR"
 }
 
 followup() {
@@ -75,8 +79,8 @@ JSON
 }
 
 @test 'add accepts tomorrow and +Nd' {
-  run followup add --due tomorrow --title t --cwd /tmp --prompt p
-  [[ $(field "$output" due) == 2026-11-21 ]]
+  FOLLOWUPS_TODAY=2026-11-18 run followup add --due tomorrow --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-19 ]]
   run followup add --due +10d --title t --cwd /tmp --prompt p
   [[ $(field "$output" due) == 2026-11-30 ]]
 }
@@ -147,8 +151,73 @@ JSON
   run followup snooze eeeeee tomorrow
   [[ $status == 0 ]]
   [[ $(field eeeeee status) == pending ]]
-  [[ $(field eeeeee due) == 2026-11-21 ]]
+  [[ $(field eeeeee due) == 2026-11-23 ]]
   [[ $(field eeeeee started_at) == null ]]
+}
+
+@test 'add moves a Saturday due date to Monday with a note' {
+  run --separate-stderr followup add --due 2026-11-21 --title t --cwd /tmp --prompt p
+  [[ $status == 0 ]]
+  [[ $(field "$output" due) == 2026-11-23 ]]
+  [[ $stderr == "followup: 2026-11-21 is a Saturday, moved to 2026-11-23" ]]
+}
+
+@test 'add moves a Sunday due date to Monday with a note' {
+  run --separate-stderr followup add --due 2026-11-22 --title t --cwd /tmp --prompt p
+  [[ $status == 0 ]]
+  [[ $(field "$output" due) == 2026-11-23 ]]
+  [[ $stderr == "followup: 2026-11-22 is a Sunday, moved to 2026-11-23" ]]
+}
+
+@test 'tomorrow from a Friday becomes Monday' {
+  run --separate-stderr followup add --due tomorrow --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-23 ]]
+  [[ $stderr == *"is a Saturday, moved to 2026-11-23" ]]
+}
+
+@test '+1d from a Friday becomes Monday' {
+  run followup add --due +1d --title t --cwd /tmp --prompt p
+  [[ $(field "${lines[-1]}" due) == 2026-11-23 ]]
+}
+
+@test 'a weekday due date is unchanged and silent' {
+  run --separate-stderr followup add --due 2026-11-24 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-24 ]]
+  [[ -z $stderr ]]
+}
+
+@test 'snooze to a Sunday becomes Monday' {
+  queue
+  run followup snooze eeeeee 2026-11-22
+  [[ $status == 0 ]]
+  [[ $(field eeeeee due) == 2026-11-23 ]]
+}
+
+@test 'a paused date moves to the next workday with a note' {
+  echo 2026-11-24 >"$WORKDAY_APPS_STATE_DIR/paused-dates"
+  run --separate-stderr followup add --due 2026-11-24 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-25 ]]
+  [[ $stderr == "followup: 2026-11-24 is a paused date, moved to 2026-11-25" ]]
+}
+
+@test 'a paused Friday moves to Monday' {
+  echo 2026-11-27 >"$WORKDAY_APPS_STATE_DIR/paused-dates"
+  run --separate-stderr followup add --due 2026-11-27 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-30 ]]
+  [[ $stderr == "followup: 2026-11-27 is a paused date, moved to 2026-11-30" ]]
+}
+
+@test 'a paused Monday after a weekend date moves to Tuesday' {
+  echo 2026-11-23 >"$WORKDAY_APPS_STATE_DIR/paused-dates"
+  run --separate-stderr followup add --due 2026-11-21 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-24 ]]
+  [[ $stderr == "followup: 2026-11-21 is a Saturday, moved to 2026-11-24" ]]
+}
+
+@test 'a missing paused-dates file changes nothing' {
+  run --separate-stderr followup add --due 2026-11-24 --title t --cwd /tmp --prompt p
+  [[ $(field "$output" due) == 2026-11-24 ]]
+  [[ -z $stderr ]]
 }
 
 @test 'unknown id fails on stderr' {

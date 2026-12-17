@@ -3,9 +3,9 @@
 --
 -- The queue (~/.claude/followups.json) is written by the followup shell function
 -- (env/functions/followup). A check runs 5 seconds after load, every 30 minutes, on wake and
--- on unlock, only between 08:00 and 20:00, and not while a dialog is open or a snooze is pending.
+-- on unlock, only on workdays (Monday to Friday, not a workday-apps paused date) between 08:00 and 20:00, and not while a dialog is open or a snooze is pending.
 --
--- Manual check: hyper+F (bound in init.lua) skips the time window and the snooze.
+-- Manual check: hyper+F (bound in init.lua) skips the workday, paused date and time window and the snooze.
 
 local M = {}
 
@@ -22,12 +22,30 @@ local SNOOZE_MINUTES = 60
 local DIALOG_SECONDS = 300
 local NOT_CLOSED_HOURS = 24
 
+local PAUSED = (os.getenv("WORKDAY_APPS_STATE_DIR") or (HOME .. "/.local/state/workday-apps")) .. "/paused-dates"
+
 local asking = false -- a dialog is up
 local snoozed = false -- a snooze timer is pending
 
 local function minutesOf(hm)
 	local h, m = hm:match("(%d+):(%d+)")
 	return tonumber(h) * 60 + tonumber(m)
+end
+
+local function pausedToday()
+	local f = io.open(PAUSED, "r")
+	if not f then
+		return false
+	end
+	local today = os.date("%Y-%m-%d")
+	for line in f:lines() do
+		if line:match("^%s*(.-)%s*$") == today then
+			f:close()
+			return true
+		end
+	end
+	f:close()
+	return false
 end
 
 local function log(line)
@@ -135,9 +153,13 @@ local function ask(entries)
 	M.dialogTask:start()
 end
 
--- manual: true from the hotkey; skips the time window and the snooze.
+-- manual: true from the hotkey; skips the workday, paused date and time window and the snooze.
 function M.check(manual)
 	if not manual then
+		local wday = os.date("*t").wday -- 1 = Sunday, 7 = Saturday
+		if wday == 1 or wday == 7 or pausedToday() then
+			return
+		end
 		local now = minutesOf(os.date("%H:%M"))
 		if now < minutesOf(CHECK_FROM) or now >= minutesOf(CHECK_UNTIL) or asking or snoozed then
 			return

@@ -1,6 +1,8 @@
 # Dated follow-up sessions: a queue of checks that fall due on a date, each reopened as a
 # fresh Claude session in a kitty tab (config/.hammerspoon/followups.lua asks when one is due).
 #
+# Due dates are workdays: a weekend or a paused date (workday-apps) moves to the next workday.
+#
 #   followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> --cwd <dir>
 #                [--handoff <path>] [--prompt <text>] [--session-id <id>]
 #   followup list [--all]
@@ -16,6 +18,7 @@ local file=${FOLLOWUPS_FILE:-$HOME/.claude/followups.json}
 local today=${FOLLOWUPS_TODAY:-$(date +%F)}
 local now=${FOLLOWUPS_NOW:-$(date +%Y-%m-%dT%H:%M:%S)}
 local jq=${commands[jq]:-/usr/bin/jq}
+local paused_file=${WORKDAY_APPS_STATE_DIR:-$HOME/.local/state/workday-apps}/paused-dates
 local usage="usage: followup add --due <YYYY-MM-DD|tomorrow|+Nd> --title <text> --cwd <dir> [--handoff <path>] [--prompt <text>] [--session-id <id>]
        followup list [--all]
        followup due
@@ -28,9 +31,10 @@ _followup_valid() {
   [[ $1 =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' ]] && [[ $(date -j -f %F "$1" +%F 2>/dev/null) == "$1" ]]
 }
 
-# YYYY-MM-DD, tomorrow or +Nd to a date on stdout; fails with a message on a bad or past date.
+# YYYY-MM-DD, tomorrow or +Nd to a workday on stdout (a weekend or paused date moves forward, noted
+# on stderr); fails with a message on a bad or past date.
 _followup_date() {
-  local arg=$1 d
+  local arg=$1 d wd orig reason first_reason
   case $arg in
     tomorrow) d=$(date -j -v+1d -f %F "$today" +%F) ;;
     +<->d) d=$(date -j -v+${arg[2,-2]}d -f %F "$today" +%F) ;;
@@ -42,6 +46,20 @@ _followup_date() {
       d=$arg
       ;;
   esac
+  orig=$d
+  while true; do
+    wd=$(date -j -f %F "$d" +%u)
+    if (( wd >= 6 )); then
+      reason=${${(M)wd:#6}:+a Saturday}${${(M)wd:#7}:+a Sunday}
+    elif [[ -r $paused_file ]] && grep -qxF -- "$d" "$paused_file"; then
+      reason="a paused date"
+    else
+      break
+    fi
+    [[ -n $first_reason ]] || first_reason=$reason
+    d=$(date -j -v+1d -f %F "$d" +%F)
+  done
+  [[ $d == $orig ]] || print -u2 "followup: $orig is $first_reason, moved to $d"
   if [[ $d < $today ]]; then
     print -u2 "followup: date is in the past: $d"
     return 1
