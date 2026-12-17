@@ -17,8 +17,7 @@ end
 local configFile = os.getenv("HOME") .. "/.hammerspoon/"
 hs.pathwatcher.new(configFile, ReloadConfig):start()
 hs.hotkey.bind(hyper, "r", function()
-	ReloadConfig(configFile)
-	hs.alert.show("Config reloaded!")
+	hs.reload()
 end)
 hs.alert.show("Config loaded!")
 
