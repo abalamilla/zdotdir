@@ -145,6 +145,8 @@ spoon.SpoonInstall:andUse("KSheet", {
 
 -- open and quit Slack, Teams and Roar around working hours (workday_apps.lua)
 WorkdayApps = require("workday_apps").start()
+-- keep an encrypted backup of ~/.ssh in a cloud-synced folder (ssh_backup.lua)
+SshBackup = require("ssh_backup").start()
 hs.hotkey.bind(hyper, "o", function()
 	WorkdayApps.manual("open")
 end)
