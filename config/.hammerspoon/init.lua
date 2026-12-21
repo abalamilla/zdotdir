@@ -160,4 +160,10 @@ hs.hotkey.bind(hyper, "f", function()
 	Followups.check(true)
 end)
 
+-- daily encrypted backup of two git repos into a cloud-synced folder (work_backup.lua)
+WorkBackup = require("work_backup").start()
+hs.hotkey.bind(hyper, "b", function()
+	WorkBackup.run(true)
+end)
+
 -- END
