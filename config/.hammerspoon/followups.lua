@@ -12,6 +12,8 @@
 -- Manual check: hyper+F (bound in init.lua) shows every due follow-up, skipping the workday,
 -- paused date and time window and the snooze.
 
+local scheduler = require("scheduler")
+
 local M = {}
 
 local HOME = os.getenv("HOME")
@@ -27,39 +29,11 @@ local SNOOZE_MINUTES = 60
 local DIALOG_SECONDS = 300
 local NOT_CLOSED_HOURS = 24
 
-local PAUSED = (os.getenv("WORKDAY_APPS_STATE_DIR") or (HOME .. "/.local/state/workday-apps")) .. "/paused-dates"
-
 local asking = false -- a dialog is up
 local snoozed = false -- a snooze timer is pending
 
-local function minutesOf(hm)
-	local h, m = hm:match("(%d+):(%d+)")
-	return tonumber(h) * 60 + tonumber(m)
-end
-
-local function pausedToday()
-	local f = io.open(PAUSED, "r")
-	if not f then
-		return false
-	end
-	local today = os.date("%Y-%m-%d")
-	for line in f:lines() do
-		if line:match("^%s*(.-)%s*$") == today then
-			f:close()
-			return true
-		end
-	end
-	f:close()
-	return false
-end
-
-local function log(line)
-	local f = io.open(LOG, "a")
-	if f then
-		f:write(os.date("%Y-%m-%d %H:%M ") .. line .. "\n")
-		f:close()
-	end
-end
+local minutesOf = scheduler.minutesOf
+local log = scheduler.logger(LOG, "%Y-%m-%d %H:%M ")
 
 -- Entries that need attention: pending and due (a date before today, or today with no time or a
 -- time that has passed), or started more than NOT_CLOSED_HOURS ago.
@@ -165,8 +139,7 @@ end
 -- manual: true from the hotkey; skips the workday, paused date and time window and the snooze.
 function M.check(manual)
 	if not manual then
-		local wday = os.date("*t").wday -- 1 = Sunday, 7 = Saturday
-		if wday == 1 or wday == 7 or pausedToday() then
+		if not scheduler.isWorkday() then
 			return
 		end
 		if asking or snoozed then
@@ -199,18 +172,7 @@ function M.check(manual)
 end
 
 function M.start()
-	M.timer = hs.timer.doEvery(CHECK_EVERY, function()
-		M.check()
-	end)
-	M.watcher = hs.caffeinate.watcher.new(function(event)
-		if event == hs.caffeinate.watcher.systemDidWake or event == hs.caffeinate.watcher.screensDidUnlock then
-			M.check()
-		end
-	end)
-	M.watcher:start()
-	M.startTimer = hs.timer.doAfter(5, function()
-		M.check()
-	end)
+	scheduler.triggers(M, CHECK_EVERY, 5, M.check)
 	return M
 end
 
