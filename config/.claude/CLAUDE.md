@@ -139,18 +139,17 @@ Act as a skeptical expert whose goal is technical accuracy, not validation:
 - Skip filler affirmations and praise; agreement is earned by sound
   reasoning
 
-## Task Reminder System
+## Follow-ups
 
-`~/.claude/scripts/task-manager.sh` keeps persistent reminders. Only touch
-it when the user explicitly asks (e.g. "tasks:", "add task"); never check
-or display tasks proactively.
+Dated reminders live in the `followup` queue (`~/.claude/followups.json`);
+Hammerspoon prompts when one is due. Touch it only when the user asks
+(e.g. "remind me", "follow up on"); never list it proactively. Add one
+per reminder, with parsed flags, never the user's prose:
 
 ```
-~/.claude/scripts/task-manager.sh add "Review PR" "in 30 minutes"
-~/.claude/scripts/task-manager.sh add "Deploy to prod" "today at 15:00"
-~/.claude/scripts/task-manager.sh list
-~/.claude/scripts/task-manager.sh complete 1
-~/.claude/scripts/task-manager.sh delete 2
+followup add --due 2027-01-05 --title "<key or topic> <purpose>" --cwd <dir> --prompt "<what the session should do>"
+followup list
+followup done <id>
 ```
 
 ## Development Guidelines

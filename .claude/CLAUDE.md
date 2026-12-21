@@ -71,7 +71,6 @@ See `.claude/rules/` directory for examples.
 
 Scripts in `config/.claude/scripts/`:
 
-- `task-manager.sh` — Task persistence system
 - `fetch-my-jira-tickets.sh` — Fetch Jira tickets
 
 Status line provided by oh-my-posh theme with context (git, k8s, AWS, etc.).

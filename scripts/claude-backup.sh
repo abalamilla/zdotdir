@@ -43,7 +43,6 @@ write_gitignore() {
 !/.gitignore
 !/RESTORE.md
 !/history.jsonl
-!/tasks.json
 !/settings.local.json
 
 # Exports written by the backup script (mcpServers from ~/.claude.json,
